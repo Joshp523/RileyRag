@@ -102,6 +102,7 @@ body.mapfull{overflow:hidden}body.mapfull header,body.mapfull #hint{display:none
 .who>div{padding:4px 0;border-top:1px solid #2a1c10}.who>div:first-child{border-top:0}.who small{opacity:.6;margin-left:8px}
 .who .whoh{display:flex;align-items:center;gap:8px;color:var(--g1);font-variant:all-small-caps;letter-spacing:.05em}.who .whoh img{width:26px;height:26px}
 .btn.seen{padding:4px 2px;font-size:16px;margin:0 0 6px}
+.btn.isdel{display:block;padding:4px 2px;font-size:15px;margin:0 0 8px;opacity:.75}
 #lb{padding-top:env(safe-area-inset-top);position:fixed;inset:0;background:#000f;z-index:9;display:none;flex-direction:column}
 #lb.on{display:flex}#lb .top{display:flex;justify-content:space-between;padding:10px 14px}
 #lb .scroll{flex:1;overflow:auto;touch-action:pan-x pan-y pinch-zoom;-webkit-overflow-scrolling:touch}
@@ -418,10 +419,18 @@ function issueEl(is, cs, rs){
  const el = document.createElement('article'); el.className='issue';
  const d = new Date(is.issue_date+'T00:00').toLocaleDateString(undefined,{day:'numeric',month:'long',year:'numeric'});
  el.innerHTML = `<button class="sheet" aria-label="Open issue ${is.number} full size"><img loading="lazy" src="${pub(is.img_path)}" alt="The Riley Rag, Issue ${is.number}, ${d}"></button>
- <div class="rxs"></div><div class="who" hidden></div>${me.is_editor?'<button class="btn ghost seen"></button><div class="who seenl" hidden></div>':''}<div class="cms"></div>
+ <div class="rxs"></div><div class="who" hidden></div>${me.is_editor?'<button class="btn ghost seen"></button><div class="who seenl" hidden></div>':''}${me.is_editor?`<button class="btn ghost isdel">Delete issue № ${is.number}</button>`:''}<div class="cms"></div>
  <form><label class="sr" for="c${is.id}">Leave a comment</label><textarea id="c${is.id}" rows="2" maxlength="1000" placeholder="Leave a comment…" required></textarea><button class="btn">Post comment</button><p class="err"></p></form>`;
  el.querySelector('.sheet').onclick = () => { $('#lbimg').src = pub(is.img_path); $('#lbpdf').href = pub(is.pdf_path); $('#lb').classList.add('on'); if(!me.is_editor){ sb.rpc('saw_issue', {iid:is.id}).then(() => {}, () => {}); act('read', {key:is.id, n:is.number}); } };
  if(!me.is_editor && viewObs){ el.querySelector('.sheet').dataset.iss = is.id; el.querySelector('.sheet').dataset.n = is.number; viewObs.observe(el.querySelector('.sheet')); }
+ if(me.is_editor) el.querySelector('.isdel').onclick = async e => {
+  if(!confirm(`Delete Issue № ${is.number} (${d}) for good?\n\nIts comments, reactions and reads go with it. This can’t be undone.`)) return;
+  e.target.disabled = true; e.target.textContent = 'Deleting…';
+  const {error} = await sb.rpc('rr_delete_issue', {iid:is.id});
+  if(error){ e.target.disabled = false; e.target.textContent = `Delete issue № ${is.number}`; return alert('Couldn’t delete it: ' + error.message); }
+  sb.storage.from('issues').remove([is.pdf_path, is.img_path]).then(() => {}, () => {});
+  el.remove();
+ };
  if(me.is_editor){   // who has read this issue
   const v = VIEWS.filter(x => x.issue_id === is.id).sort((a,b) => new Date(b.last_at) - new Date(a.last_at)), sb2 = el.querySelector('.seen'), sl = el.querySelector('.seenl');
   sb2.textContent = v.length ? `👁 Read by ${v.length} ${v.length===1?'person':'people'} ▾` : '👁 Nobody has opened this one yet';
@@ -530,14 +539,17 @@ function route(){
 }
 async function emailDraft(is){
  if(!is){ const {data} = await sb.from('issues').select('number,tagline').order('issue_date',{ascending:false}).order('number',{ascending:false}).limit(1); is = data?.[0]; if(!is) return; }
- const {data:em, error} = await sb.rpc('member_emails');
+ // current members only (from the Members list), each address once. The old member_emails list also
+ // included accounts that had been removed from Members, which is why it showed far more recipients.
+ const {data:ml, error} = await sb.rpc('member_list');
  if(error) return $('#tools').innerHTML = `<p class="err">${esc(error.message)}</p>`;
+ const seenE = new Set(), em = (ml||[]).map(m => String(m.email||'').trim()).filter(e => /@/.test(e) && !seenE.has(e.toLowerCase()) && seenE.add(e.toLowerCase())).sort((a,b) => a.localeCompare(b));
  const subj = `The Riley Rag № ${is.number} is out!`, tg = (is.tagline||'').replace(/[.\s]+$/,'');
  const body = `Hello family and friends,\n\nA new edition of The Riley Rag just hit the presses: Issue № ${is.number}${tg?`, ${tg}`:''}.\n\nRead it here: https://joshp523.github.io/RileyRag/\n\nWhile you’re there, tap a reaction or leave a comment. We love hearing from you!\n\nWith love from Brussels,\nThe Rileys`;
  const bcc = em.join(','), U = 'https://joshp523.github.io/RileyRag/';
  const html = `<p>Hello family and friends,</p><p>A new edition of The Riley Rag just hit the presses: Issue № ${is.number}${tg?`, ${esc(tg)}`:''}.</p><p>Read it here: <a href="${U}">The Riley Rag</a></p><p>While you’re there, tap a reaction or leave a comment. We love hearing from you!</p><p>With love from Brussels,<br>The Rileys</p>`;
  const crlf = t => encodeURIComponent(t.replace(/\n/g,'\r\n'));
- $('#tools').innerHTML = `<div class="panel"><h2 class="gilt">Email the family</h2><p>${em.length} recipients, all in Bcc.</p><b>${esc(subj)}</b><div class="pv">${html}</div>
+ $('#tools').innerHTML = `<div class="panel"><h2 class="gilt">Email the family</h2><details><summary>${em.length} recipients, all in Bcc</summary><p style="font-size:15px;word-break:break-word">${em.map(esc).join(', ')}</p></details><b>${esc(subj)}</b><div class="pv">${html}</div>
  <p style="font-size:15px;opacity:.8">Best results: tap <b>Open in my email app</b>, then <b>Copy formatted message</b> and paste it into the body. The link will show up blue.</p>
  <a class="btn" href="mailto:?bcc=${encodeURIComponent(bcc).replace(/%2C/g,',')}&subject=${encodeURIComponent(subj)}&body=${crlf(body)}">Open in my email app</a>
  <button class="btn" id="c2">Copy formatted message</button><button class="btn ghost" id="c1">Copy recipients</button><button class="btn ghost" id="c3">Close</button></div>`;
