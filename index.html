@@ -238,7 +238,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
 const $ = s => document.querySelector(s), app = $('#app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // Comments: turn web addresses into links (opened in a new tab). The text is escaped first, so nothing else becomes HTML.
-const linkify = t => esc(t).replace(/\b(https?:\/\/|www\.)[^\s<]+/gi, u => {
+const linkComment = t => esc(t).replace(/\b(https?:\/\/|www\.)[^\s<]+/gi, u => {
  const url = u.replace(/(?:[.,!?;:)\]]|&quot;|&#39;)+$/, ''), tail = u.slice(url.length);
  const href = /^www\./i.test(url) ? 'https://' + url : url;
  return `<a class="cml" href="${href}" target="_blank" rel="noopener noreferrer nofollow">${url}</a>${tail}`;
@@ -481,7 +481,7 @@ function issueEl(is, cs, rs){
  const box = el.querySelector('.cms');
  const addComment = x => {
   const c = document.createElement('div'); c.className='cm';
-  c.innerHTML = `${me.is_editor?'<button class="del" aria-label="Delete comment">Delete</button>':''}<b>${esc(x.profiles?.name||'Someone')}</b><small>${new Date(x.created_at).toLocaleDateString()}</small><div>${linkify(x.body)}</div>`;
+  c.innerHTML = `${me.is_editor?'<button class="del" aria-label="Delete comment">Delete</button>':''}<b>${esc(x.profiles?.name||'Someone')}</b><small>${new Date(x.created_at).toLocaleDateString()}</small><div>${linkComment(x.body)}</div>`;
   if(me.is_editor) c.querySelector('.del').onclick = async () => { if(confirm('Delete this comment?')){ const {error} = await sb.from('comments').delete().eq('id',x.id); if(error) alert(error.message); else c.remove(); } };
   box.append(c);
  };
