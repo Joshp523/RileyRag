@@ -113,7 +113,9 @@ nav a{font:400 clamp(12px,4.1vw,22px) 'Tinos','Times New Roman',serif;font-varia
 nav a:hover{color:var(--g2)}nav a[aria-current=page]{color:var(--g1);border-color:var(--g2)}
 .ph{font-size:44px;text-align:center;margin:4px 0 14px}
 .pre{white-space:pre-wrap;background:#0b0603;border:1px solid #3a2a16;padding:12px;margin:8px 0 14px;font:inherit;font-size:16px}
-.cm div,.cm p{white-space:pre-wrap;margin:6px 0}.cm textarea{margin-top:8px}
+.cm div,.cm p{white-space:pre-wrap;margin:6px 0;overflow-wrap:anywhere}
+.cml{color:var(--link,#8fd3ff);text-decoration:underline;text-underline-offset:2px}.cml:visited{color:var(--link,#8fd3ff)}
+html.th-winter .cml{--link:#0b4f9c}html.th-fall .cml{--link:#0b4f7a}html.th-xmas .cml{--link:#bfe9ff}.cm textarea{margin-top:8px}
 .bd{display:grid;gap:6px;margin:16px 0}.row{display:flex;gap:6px;justify-content:center}
 .t{width:min(50px,calc((100vw - 64px)/var(--n)));aspect-ratio:1;display:grid;place-items:center;font:400 clamp(16px,5vw,26px) 'Anton',sans-serif;text-transform:uppercase;border:1px solid #5a4020;color:var(--g1)}
 .t.g{background:#5f7f4d;color:#f4efd8;border-color:#7a9a64}.t.y{background:var(--g2);color:#1a0f08;border-color:var(--g1)}.t.b{background:#1c120b;color:#7a6840;border-color:#2a1c10}
@@ -235,6 +237,12 @@ async function nextTheme(){ const i = THEMES.findIndex(x => x[0] === THEME), t =
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 const $ = s => document.querySelector(s), app = $('#app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Comments: turn web addresses into links (opened in a new tab). The text is escaped first, so nothing else becomes HTML.
+const linkify = t => esc(t).replace(/\b(https?:\/\/|www\.)[^\s<]+/gi, u => {
+ const url = u.replace(/(?:[.,!?;:)\]]|&quot;|&#39;)+$/, ''), tail = u.slice(url.length);
+ const href = /^www\./i.test(url) ? 'https://' + url : url;
+ return `<a class="cml" href="${href}" target="_blank" rel="noopener noreferrer nofollow">${url}</a>${tail}`;
+});
 const pub = p => sb.storage.from('issues').getPublicUrl(p).data.publicUrl;
 let me = null, signup = false, greeted = false, recovering = recoveryAtLoad;
 
@@ -473,7 +481,7 @@ function issueEl(is, cs, rs){
  const box = el.querySelector('.cms');
  const addComment = x => {
   const c = document.createElement('div'); c.className='cm';
-  c.innerHTML = `${me.is_editor?'<button class="del" aria-label="Delete comment">Delete</button>':''}<b>${esc(x.profiles?.name||'Someone')}</b><small>${new Date(x.created_at).toLocaleDateString()}</small><div>${esc(x.body)}</div>`;
+  c.innerHTML = `${me.is_editor?'<button class="del" aria-label="Delete comment">Delete</button>':''}<b>${esc(x.profiles?.name||'Someone')}</b><small>${new Date(x.created_at).toLocaleDateString()}</small><div>${linkify(x.body)}</div>`;
   if(me.is_editor) c.querySelector('.del').onclick = async () => { if(confirm('Delete this comment?')){ const {error} = await sb.from('comments').delete().eq('id',x.id); if(error) alert(error.message); else c.remove(); } };
   box.append(c);
  };
