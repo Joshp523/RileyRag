@@ -145,7 +145,7 @@ body.kb #fmt{padding-bottom:0}
 /* sheets */
 .scrim{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center;animation:fi .15s}
 @keyframes fi{from{opacity:0}}
-.panel{width:100%;max-width:560px;max-height:88vh;overflow:auto;background:#1c2533;border:0;border-radius:16px 16px 0 0;padding:16px 16px calc(18px + var(--bot));animation:up .2s ease-out}
+.panel{width:100%;max-width:560px;max-height:min(88vh,calc(100% - 10px));overflow:auto;background:#1c2533;border:0;border-radius:16px 16px 0 0;padding:16px 16px calc(18px + var(--bot));animation:up .2s ease-out}
 @media (min-width:700px){.scrim{align-items:center}.panel{border-radius:16px}}
 @keyframes up{from{transform:translateY(30px);opacity:.5}}
 .panel h3{margin:0 0 12px;font:700 19px/1.2 -apple-system,BlinkMacSystemFont,sans-serif;display:flex;align-items:center;justify-content:space-between}
@@ -923,7 +923,16 @@ function pinPage(){if(isDesk())return;const vv=window.visualViewport;if(vv&&vv.s
  if(scrollY||document.documentElement.scrollTop||(vv&&vv.offsetTop>0.5))scrollTo(0,0)}
 function fmtSpace(){const b=document.body,f=$('#fmt'),on=!isDesk()&&!f.hidden,h=on?f.offsetHeight:0,old=parseFloat(b.style.getPropertyValue('--fmh'))||0;
  if(h===old&&b.classList.contains('typing')===on)return;b.style.setProperty('--fmh',h+'px');b.classList.toggle('typing',on);if(h!==old){VIEW.scrollTop+=h-old;keepCaret()}}
-function placeBars(){const vv=window.visualViewport;const f=$('#fmt'),h=$('#hd');fmtSpace();
+/* Pop-up sheets (sign in, issue details…) sit inside the part of the screen the keyboard leaves free,
+   and the box you're typing in is scrolled into view, so you can always see what you type. */
+function placeScrims(){const vv=window.visualViewport;document.querySelectorAll('.scrim').forEach(s=>{
+ if(isDesk()||!vv){s.style.top=s.style.height=s.style.bottom='';return}
+ s.style.top=Math.round(vv.offsetTop)+'px';s.style.height=Math.round(vv.height)+'px';s.style.bottom='auto'})}
+function showField(el){const p=el&&el.closest&&el.closest('.panel,#rail');if(!p)return;placeScrims();
+ const r=el.getBoundingClientRect(),pr=p.getBoundingClientRect(),vv=window.visualViewport,vb=vv?vv.offsetTop+vv.height:innerHeight,bot=Math.min(pr.bottom,vb)-14,top=Math.max(pr.top,vv?vv.offsetTop:0)+10;
+ if(r.bottom>bot)p.scrollTop+=r.bottom-bot+Math.min(80,(bot-top)/4);else if(r.top<top)p.scrollTop-=top-r.top}
+document.addEventListener('focusin',e=>{const t=e.target;if(!t.matches||!t.matches('input,textarea,select'))return;[60,300,600].forEach(ms=>setTimeout(()=>showField(t),ms))});
+function placeBars(){const vv=window.visualViewport;const f=$('#fmt'),h=$('#hd');fmtSpace();placeScrims();
  if(isDesk()||!vv){f.style.transform='';h.style.transform='';return}
  const top=Math.max(0,Math.round(vv.offsetTop)),kb=Math.max(0,Math.round(innerHeight-vv.height-vv.offsetTop));
  document.body.classList.toggle('kb',kb>60);
@@ -936,7 +945,7 @@ document.addEventListener('focusout',()=>[120,400].forEach(t=>setTimeout(()=>{pi
 addEventListener('resize',()=>{deskMode();if(!isDesk()&&(document.body.classList.contains('kb')||document.activeElement?.isContentEditable))return;if(!ED&&!UZ)fit();else{FIT=fitScale();zoomUI()}});
 
 // ---------- sheets, toasts ----------
-function sheet(html){close();const s=document.createElement('div');s.className='scrim';s.innerHTML=`<div class="panel">${html}</div>`;s.onclick=e=>{if(e.target===s||e.target.closest('.x'))close()};document.body.appendChild(s);return s.firstChild}
+function sheet(html){close();const s=document.createElement('div');s.className='scrim';s.innerHTML=`<div class="panel">${html}</div>`;s.onclick=e=>{if(e.target===s||e.target.closest('.x'))close()};document.body.appendChild(s);placeScrims();return s.firstChild}
 function close(){$$('.scrim').forEach(s=>s.remove())}
 function ask(msg,yes,fn){const p=sheet(`<h3>Are you sure?<button class="x">✕</button></h3><p>${esc(msg)}</p><div class="row"><button class="btn" id="a-n">Cancel</button><button class="btn pri" id="a-y">${esc(yes)}</button></div>`);p.querySelector('#a-n').onclick=close;p.querySelector('#a-y').onclick=()=>{close();fn()}}
 let toT=null;
