@@ -394,6 +394,7 @@ body.desk #toast{bottom:28px;left:calc(280px + (100vw - 580px)/2)}
 .blk.locked::after{content:'Being edited in Writing';position:absolute;right:2px;top:-16px;font:600 10px 'IBM Plex Sans',sans-serif;color:var(--teal);background:var(--paper);padding:0 4px;border:1px solid var(--rule)}
 .ilist.cols li{align-items:flex-start}.ilist.cols .m{flex:1;min-width:0}.ilist.cols small{display:block}.ilist.cols small.hd{margin-top:3px;opacity:.75;overflow-wrap:anywhere}
 @media (max-width:640px){body:not(.desk) #bb{flex-wrap:wrap;row-gap:6px}body:not(.desk) #bb .hint{flex:1 1 100%}}
+.ifold{margin-top:14px}.ifold>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;padding:10px 4px;font-weight:600;border-top:1px solid currentColor;border-color:rgba(128,128,128,.35)}.ifold>summary::-webkit-details-marker{display:none}.ifold>summary span{margin-left:auto;opacity:.6;font-weight:400}.ifold>summary::after{content:'▸';opacity:.6;transition:.15s}.ifold[open]>summary::after{transform:rotate(90deg)}
 </style>
 </head>
 <body class="write">
@@ -974,7 +975,11 @@ function ago(t){const s=(now()-t)/1000;return s<60?'just now':s<3600?Math.round(
 const SIGNOFF='<p class="motto">The Riley Rag · Printing Department</p>';
 function issuesHTML(){const L=live();
  return `${isEd()?'':'<p class="note pubx" style="margin:0 0 12px">You’re exploring in practice mode: anything you make stays on this device. Real drafts are only visible to Rag editors once they sign in.</p>'}<button class="btn pri big" data-i="new">＋ New issue</button>
- <ul class="ilist">${L.map(d=>`<li data-id="${d.id}" class="${I&&d.id==I.id?'cur':''}"><span class="n">№ ${esc(d.n)}</span><span class="m"><b>${d.play&&isEd()?'<span class="tag">Practice</span> ':''}${d.pdf?'<span class="tag">PDF</span> ':''}${esc(d.theme||(d.pdf?d.pdf.name:'No theme yet'))}</b><small>${longDate(d.date).toLowerCase()} · edited ${ago(d.t)}</small></span><button class="del" aria-label="Delete issue">${ICON.trash}</button></li>`).join('')}</ul>`}
+ ${(()=>{const row=d=>`<li data-id="${d.id}" class="${I&&d.id==I.id?'cur':''}"><span class="n">№ ${esc(d.n)}</span><span class="m"><b>${d.play&&isEd()?'<span class="tag">Practice</span> ':''}${d.pdf?'<span class="tag">PDF</span> ':''}${esc(d.theme||(d.pdf?d.pdf.name:'No theme yet'))}</b><small>${longDate(d.date).toLowerCase()} · ${d.pub?'published '+ago(d.pub):'edited '+ago(d.t)}</small></span><button class="del" aria-label="Delete issue">${ICON.trash}</button></li>`;
+  // published issues live in their own folder, so the list up top is just the work in progress
+  const drafts=L.filter(d=>!d.pub),pubs=L.filter(d=>d.pub).sort((a,b)=>(+b.n||0)-(+a.n||0)),open=PUBOPEN||pubs.some(d=>I&&d.id==I.id);
+  return `<ul class="ilist">${drafts.map(row).join('')}</ul>${drafts.length?'':'<p class="note" style="margin:8px 2px">No drafts in progress.</p>'}${pubs.length?`<details class="ifold"${open?' open':''} ontoggle="PUBOPEN=this.open"><summary>${ICON.folder||'📁'} Published <span>${pubs.length}</span></summary><ul class="ilist">${pubs.map(row).join('')}</ul></details>`:''}`})()}`}
+let PUBOPEN=false;
 function wireIssues(root,inSheet){root.querySelector('[data-i=new]').onclick=newIssue;
  root.querySelectorAll('li[data-id]').forEach(li=>{li.onclick=e=>{const id=li.dataset.id;if(e.target.closest('.del')){const d=DOCS[id];ask(`Delete Issue № ${d.n}${d.theme?' ('+d.theme+')':''}? This can’t be undone.`,'Delete',()=>{d.gone=now();d.t=now();dbPut('docs',d);syncSoon(id);if(id==I.id){const n=live()[0];n?openDoc(n.id):openDoc(makeDoc('classic').id)}renderRail(true);toast('Issue deleted')});return}if(inSheet)close();openDoc(id)}})}
 function issues(){if(ED)ED.blur();if(isDesk()){renderRail(true);return}
