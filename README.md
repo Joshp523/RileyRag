@@ -25,6 +25,8 @@
 
 **Your letters, your business.** Readers see only their own letters. Edit one until Peter gets to it, and see the moment he does: *“Peter answered in issue № 7.”* Your phone tells you, too.
 
+**Quiet by default.** Comments fold away under each issue until you tap Comments. Editors read the Rag just as everyone else does; one switch on the Us page brings out the editing tools.
+
 **Mistakes, unprinted.** An editor can pull a misprinted issue from the Highlights feed with one tap.
 
 **An editor's mailbag.** Editors see every letter, mark it answered with the issue number, or bin it.

@@ -208,6 +208,15 @@ a.btn{display:inline-block;text-decoration:none}.charter{white-space:pre-wrap;fo
 .ph-panel{text-align:center;margin-top:30px}.ph-panel p{margin:4px 0 12px}
 .getapp{display:block;margin:18px auto 0;font-size:17px}
 @media (prefers-reduced-motion:reduce){#sheet .sh,#sheet .bk{transition:none}}
+.cmt{display:block;margin:14px auto 0;background:none;border:0;color:inherit;font:inherit;font-size:.82em;letter-spacing:.18em;text-transform:uppercase;opacity:.7;cursor:pointer;padding:8px 12px}
+.cmt:hover,.cmt[aria-expanded=true]{opacity:1}.cmt span{letter-spacing:0;opacity:.75;margin-left:4px}.cmt[aria-expanded=true]{text-decoration:underline;text-underline-offset:5px}
+.cmw{margin-top:6px}
+.edsw{margin:34px auto 0;max-width:420px;text-align:center;padding-top:18px;border-top:1px solid var(--g3)}
+.edsw label{display:inline-flex;align-items:center;gap:12px;cursor:pointer;font-size:1.05em}.edsw input{position:absolute;opacity:0;width:1px;height:1px}
+.edsw .knob{width:46px;height:26px;border-radius:13px;background:#0005;border:1px solid var(--g3);position:relative;transition:.2s}
+.edsw .knob::after{content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:var(--g1);transition:.2s}
+.edsw input:checked+.knob{background:var(--g3)}.edsw input:checked+.knob::after{left:22px}.edsw input:focus-visible+.knob{outline:2px solid var(--g1);outline-offset:2px}
+.edsw small{display:block;opacity:.6;margin-top:8px;font-style:italic}
 </style></head>
 <body>
 <header><img class="emb" src="emblem.png" alt=""><h1><img src="masthead.png" alt="The Riley Rag"></h1><nav id="nav" hidden><a href="#highlights">Highlights</a><a href="#games">Games</a><a href="#peter">Ask Peter</a><a href="#map">Map</a><a href="#charter">Us</a></nav><hr class="stitch"></header>
@@ -353,6 +362,8 @@ let switching = false;
 // ---- Tell the editors what readers are doing (the server function sends the alerts; readers are never pinged for this) ----
 let TOKEN = null;
 sb.auth.onAuthStateChange((ev, ses) => { TOKEN = ses ? ses.access_token : null; });
+// Editors see the Rag exactly as readers do, until they switch on editor controls (Us page).
+const EDM = () => !!(me && me.is_editor && localStorage.getItem('rr_edmode') === '1');
 function act(kind, d){ if(!me || me.is_editor || !TOKEN) return; send('rr-activity', {kind, d}); }
 function send(fn, body){ try{ fetch(`${SUPABASE_URL}/functions/v1/${fn}`, {method:'POST', keepalive:true, headers:{'Content-Type':'application/json', Authorization:'Bearer '+TOKEN, apikey:SUPABASE_ANON_KEY}, body:JSON.stringify(body)}).catch(() => {}); }catch(e){} }
 // any link a reader taps (other apps, Word Games, QuipRash, the photo gallery, PDF downloads, links in the charter)
@@ -404,15 +415,15 @@ function authView(msg){
 
 async function feedView(){
  const hello = !greeted; greeted = true;
- app.innerHTML = `${hello?`<p class="hi" id="hi">Welcome, ${esc(me.name)}</p>`:''}${me.is_editor?'<div class="bar ed"><button class="btn ghost" id="eb">Email draft</button><button class="btn ghost" id="mb">Members</button><button class="btn ghost" id="thb">Theme</button></div>':''}<div id="tools"></div><div id="feed">Loading issues…</div><div class="foot"><button class="btn ghost" id="so">Not ${esc(me.name)}? Switch reader</button></div>`;
+ app.innerHTML = `${hello?`<p class="hi" id="hi">Welcome, ${esc(me.name)}</p>`:''}${EDM()?'<div class="bar ed"><button class="btn ghost" id="eb">Email draft</button><button class="btn ghost" id="mb">Members</button><button class="btn ghost" id="thb">Theme</button></div>':''}<div id="tools"></div><div id="feed">Loading issues…</div><div class="foot"><button class="btn ghost" id="so">Not ${esc(me.name)}? Switch reader</button></div>`;
  if(hello) setTimeout(() => $('#hi')?.classList.add('off'), 3500);
  $('#so').onclick = () => { if(!confirm('Sign out so someone else can read here?')) return; switching = true; forgetWho(); sb.auth.signOut(); };
- if(me.is_editor){ $('#thb').onclick = nextTheme; applyTheme(THEME); $('#mb').onclick = () => $('#mp') ? closeMembers() : members(); $('#eb').onclick = () => emailDraft(); memberCount(); }
+ if(EDM()){ $('#thb').onclick = nextTheme; applyTheme(THEME); $('#mb').onclick = () => $('#mp') ? closeMembers() : members(); $('#eb').onclick = () => emailDraft(); memberCount(); }
  const [i,c,r] = await Promise.all([
   sb.from('issues').select('*').order('issue_date',{ascending:false}).order('number',{ascending:false}),
   sb.from('comments').select('*,profiles(name)').order('created_at'),
-  me.is_editor ? sb.from('reactions').select('issue_id,kind,user_id,profiles(name)') : sb.from('reactions').select('issue_id,kind,user_id').eq('user_id', me.id)]);
- const [cn, vw] = await Promise.all([sb.rpc('reaction_counts'), me.is_editor ? sb.from('issue_views').select('issue_id,last_at,n,profiles(name)') : Promise.resolve({data:null})]);
+  EDM() ? sb.from('reactions').select('issue_id,kind,user_id,profiles(name)') : sb.from('reactions').select('issue_id,kind,user_id').eq('user_id', me.id)]);
+ const [cn, vw] = await Promise.all([sb.rpc('reaction_counts'), EDM() ? sb.from('issue_views').select('issue_id,last_at,n,profiles(name)') : Promise.resolve({data:null})]);
  RXC = {}; (cn.data||[]).forEach(x => RXC[x.issue_id+'|'+x.kind] = x.n);
  VIEWS = vw.data || [];
  if(i.error) return $('#feed').textContent = i.error.message;
@@ -428,11 +439,11 @@ function issueEl(is, cs, rs){
  const el = document.createElement('article'); el.className='issue';
  const d = new Date(is.issue_date+'T00:00').toLocaleDateString(undefined,{day:'numeric',month:'long',year:'numeric'});
  el.innerHTML = `<button class="sheet" aria-label="Open issue ${is.number} full size"><img loading="lazy" src="${pub(is.img_path)}" alt="The Riley Rag, Issue ${is.number}, ${d}"></button>
- <div class="rxs"></div><div class="who" hidden></div>${me.is_editor?'<button class="btn ghost seen"></button><div class="who seenl" hidden></div>':''}${me.is_editor?`<button class="btn ghost isdel">Delete issue № ${is.number}</button>`:''}<div class="cms"></div>
- <form><label class="sr" for="c${is.id}">Leave a comment</label><textarea id="c${is.id}" rows="2" maxlength="1000" placeholder="Leave a comment…" required></textarea><button class="btn">Post comment</button><p class="err"></p></form>`;
+ <div class="rxs"></div><div class="who" hidden></div>${EDM()?'<button class="btn ghost seen"></button><div class="who seenl" hidden></div>':''}${EDM()?`<button class="btn ghost isdel">Delete issue № ${is.number}</button>`:''}<button class="cmt" aria-expanded="false" aria-controls="cw${is.id}">Comments</button><div class="cmw" id="cw${is.id}" hidden><div class="cms"></div>
+ <form><label class="sr" for="c${is.id}">Leave a comment</label><textarea id="c${is.id}" rows="2" maxlength="1000" placeholder="Leave a comment…" required></textarea><button class="btn">Post comment</button><p class="err"></p></form></div>`;
  el.querySelector('.sheet').onclick = () => { $('#lbimg').src = pub(is.img_path); $('#lbpdf').href = pub(is.pdf_path); $('#lb').classList.add('on'); if(!me.is_editor){ sb.rpc('saw_issue', {iid:is.id}).then(() => {}, () => {}); act('read', {key:is.id, n:is.number}); } };
  if(!me.is_editor && viewObs){ el.querySelector('.sheet').dataset.iss = is.id; el.querySelector('.sheet').dataset.n = is.number; viewObs.observe(el.querySelector('.sheet')); }
- if(me.is_editor) el.querySelector('.isdel').onclick = async e => {
+ if(EDM()) el.querySelector('.isdel').onclick = async e => {
   if(!confirm(`Delete Issue № ${is.number} (${d}) for good?\n\nIts comments, reactions and reads go with it. This can’t be undone.`)) return;
   e.target.disabled = true; e.target.textContent = 'Deleting…';
   const {error} = await sb.rpc('rr_delete_issue', {iid:is.id});
@@ -440,7 +451,7 @@ function issueEl(is, cs, rs){
   sb.storage.from('issues').remove([is.pdf_path, is.img_path]).then(() => {}, () => {});
   el.remove();
  };
- if(me.is_editor){   // who has read this issue
+ if(EDM()){   // who has read this issue
   const v = VIEWS.filter(x => x.issue_id === is.id).sort((a,b) => new Date(b.last_at) - new Date(a.last_at)), sb2 = el.querySelector('.seen'), sl = el.querySelector('.seenl');
   sb2.textContent = v.length ? `👁 Read by ${v.length} ${v.length===1?'person':'people'} ▾` : '👁 Nobody has opened this one yet';
   sl.innerHTML = v.map(x => `<div><b>${esc(x.profiles?.name||'Someone')}</b><small>${ago(x.last_at)}${x.n>1?` · ${x.n} times`:''}</small></div>`).join('');
@@ -456,7 +467,7 @@ function issueEl(is, cs, rs){
    const b = document.createElement('button'); b.className='rx'; b.setAttribute('aria-pressed',mine);
    b.setAttribute('aria-label',label+(n?`, ${n}`:'')); b.title = label;
    b.innerHTML = `${svg}${n?`<span>${n}</span>`:''}`;
-   if(me.is_editor){   // editors don't react; they see who did
+   if(EDM()){   // editors don't react; they see who did
     b.setAttribute('aria-pressed', openKind===k); b.setAttribute('aria-expanded', openKind===k);
     b.onclick = () => { openKind = openKind===k ? null : k; drawRx(); };
     rx.append(b); return;
@@ -471,7 +482,7 @@ function issueEl(is, cs, rs){
    };
    rx.append(b);
   });
-  if(me.is_editor){
+  if(EDM()){
    const names = openKind ? rs.filter(x => x.issue_id===is.id && x.kind===openKind).map(x => x.profiles?.name || 'Someone').sort((a,b) => a.localeCompare(b)) : [];
    whoBox.hidden = !openKind;
    if(openKind) whoBox.innerHTML = `<div class="whoh">${RX[openKind][1]}<span>${esc(RX[openKind][0])}</span></div>` + (names.length ? names.map(n => `<div>${esc(n)}</div>`).join('') : '<div><i>Nobody yet</i></div>');
@@ -481,16 +492,18 @@ function issueEl(is, cs, rs){
  const box = el.querySelector('.cms');
  const addComment = x => {
   const c = document.createElement('div'); c.className='cm';
-  c.innerHTML = `${me.is_editor?'<button class="del" aria-label="Delete comment">Delete</button>':''}<b>${esc(x.profiles?.name||'Someone')}</b><small>${new Date(x.created_at).toLocaleDateString()}</small><div>${linkComment(x.body)}</div>`;
-  if(me.is_editor) c.querySelector('.del').onclick = async () => { if(confirm('Delete this comment?')){ const {error} = await sb.from('comments').delete().eq('id',x.id); if(error) alert(error.message); else c.remove(); } };
+  c.innerHTML = `${EDM()?'<button class="del" aria-label="Delete comment">Delete</button>':''}<b>${esc(x.profiles?.name||'Someone')}</b><small>${new Date(x.created_at).toLocaleDateString()}</small><div>${linkComment(x.body)}</div>`;
+  if(EDM()) c.querySelector('.del').onclick = async () => { if(confirm('Delete this comment?')){ const {error} = await sb.from('comments').delete().eq('id',x.id); if(error) alert(error.message); else { c.remove(); el.querySelector('.cmt') && (el.querySelector('.cmt').innerHTML = `Comments${box.children.length ? ` <span>${box.children.length}</span>` : ''}`); } } };
   box.append(c);
  };
- cs.filter(x => x.issue_id===is.id).forEach(addComment);
+ const mineCs = cs.filter(x => x.issue_id===is.id); mineCs.forEach(addComment);
+ const ct = el.querySelector('.cmt'), cw = el.querySelector('.cmw'), cLabel = () => { const n = box.children.length; ct.innerHTML = `Comments${n ? ` <span>${n}</span>` : ''}`; };
+ cLabel(); ct.onclick = () => { cw.hidden = !cw.hidden; ct.setAttribute('aria-expanded', !cw.hidden); };
  el.querySelector('form').onsubmit = async e => {
   e.preventDefault(); const ta = el.querySelector('textarea'), er = el.querySelector('.err'); er.textContent = '';
   const {data, error} = await sb.from('comments').insert({issue_id:is.id, body:ta.value.trim()}).select('*,profiles(name)').single();
   if(error) return er.textContent = error.message;
-  act('comment', {n:is.number, text:ta.value.trim()}); ta.value = ''; addComment(data);
+  act('comment', {n:is.number, text:ta.value.trim()}); ta.value = ''; addComment(data); cLabel();
  };
  return el;
 }
@@ -582,7 +595,7 @@ async function board(){
 }
 async function gamesView(){
  app.innerHTML = `<div class="apps"><a class="app" href="https://joshp523.github.io/Quip-game-app/"><img src="app-quiprash.png" alt="">QuipRash</a><a class="app" href="https://joshp523.github.io/Word-Games/"><img src="app-wordgames.png" alt="">Word Games</a></div><h2 class="hd gilt ph">Riled Up</h2><div id="tools"></div><div id="gm">Loading…</div><div id="lbd"></div>`;
- if(me.is_editor) wordForm();
+ if(EDM()) wordForm();
  board();
  const {data:cur} = await sb.rpc('wordler_current'), pz = cur?.[0], gm = $('#gm');
  if(!pz) return gm.innerHTML = '<p style="text-align:center">No word has been set yet. Check back soon!</p>';
@@ -622,14 +635,14 @@ async function gamesView(){
 async function peterView(){
  // Peter answers in the Rag itself. Readers see (and can edit) only their own letters, and whether Peter
  // has answered and in which issue. Editors see every letter and can mark it answered, or delete it.
- const ed = me.is_editor;
+ const ed = EDM();
  app.innerHTML = `<h2 class="hd gilt ph">Ask Peter</h2><p style="text-align:center;font-style:italic">${ed ? 'Every letter sent to Peter. Mark one answered once it’s in an issue.' : 'Write in to our advice columnist. Peter answers in the pages of the Rag.'}</p>
  ${ed ? '' : `<form class="panel" id="qf"><textarea id="qt" rows="3" maxlength="800" placeholder="Dear Peter…" aria-label="Your question for Peter" required></textarea><button class="btn">Send to Peter</button><p class="err" id="qe"></p></form>`}<div id="ql">Loading…</div>`;
  if(!ed) $('#qf').onsubmit = async e => { e.preventDefault(); const qt = $('#qt').value.trim(); const {error} = await sb.from('advice').insert({question:qt}); if(error) return $('#qe').textContent = error.message; act('peter', {text:qt}); peterView(); };
  const [{data, error}, iss] = await Promise.all([sb.from('advice').select('*,profiles(name)').order('created_at',{ascending:false}), ed ? sb.from('issues').select('number').order('number',{ascending:false}) : Promise.resolve({data:[]})]);
  if(error) return $('#ql').textContent = error.message;
  const nextNo = ((iss.data||[])[0]?.number || 0) + 1;
- const mine = ed ? data.slice().sort((a, b) => !!a.answered_at - !!b.answered_at) : data;   // editors: unanswered first; readers only ever get their own letters
+ const mine = ed ? data.slice().sort((a, b) => !!a.answered_at - !!b.answered_at) : me.is_editor ? data.filter(q => Object.entries(q).some(([k, v]) => k !== 'id' && v === me.id)) : data;   // editors: unanswered first; readers only ever get their own letters
  $('#ql').innerHTML = mine.length ? (ed ? '' : '<h3 class="hd" style="text-align:center;margin-top:26px">Your letters</h3>') : `<p style="text-align:center">${ed ? 'No letters yet.' : 'You haven’t written to Peter yet.'}</p>`;
  const when = t => new Date(t).toLocaleDateString(undefined,{day:'numeric',month:'long',year:'numeric'});
  mine.forEach(q => {
@@ -672,7 +685,7 @@ const MICO = {back:'<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>', 
 // part is redrawn at the new zoom, so it's always crisp. Medallions are small HTML buttons placed on top. Ones that would
 // overlap on screen merge into one, with a count, and split apart again as you zoom in.
 async function mapView(){
- const ed = me.is_editor; document.body.classList.add('mapfull');
+ const ed = EDM(); document.body.classList.add('mapfull');
  app.innerHTML = `<div id="mapfs"><div id="mlayer"><svg id="msvg" aria-hidden="true"><defs><linearGradient id="mlandg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="446"><stop offset="0" stop-color="#7f9a5e"/><stop offset=".33" stop-color="#93a566"/><stop offset=".45" stop-color="#c8b27c"/><stop offset=".58" stop-color="#b9a571"/><stop offset=".7" stop-color="#7f9a5e"/><stop offset="1" stop-color="#6f8a54"/></linearGradient></defs><path id="mgrat"/><path id="mland"/><path id="mbord"/></svg></div><div id="mpins"></div>
   <a class="mbtn mback" href="#highlights" aria-label="Back to the Rag">${MICO.back}</a>
   <div class="mz"><button class="mbtn" id="mzi" aria-label="Zoom in">${MICO.plus}</button><button class="mbtn" id="mzo" aria-label="Zoom out">${MICO.minus}</button><button class="mbtn" id="mzw" aria-label="Whole world">${MICO.home}</button></div>
@@ -756,8 +769,8 @@ async function geocode(q){   // OpenStreetMap's free place search; used only whe
   return j[0] ? {lat:+(+j[0].lat).toFixed(4), lng:+(+j[0].lon).toFixed(4)} : null; } catch(e){ return null; }
 }
 async function recipesView(){
- app.innerHTML = `<h2 class="hd gilt ph">Riley Recipes</h2>${me.is_editor?'<div class="bar"><button class="btn" id="ra">Add a recipe card</button></div>':''}<div id="tools"></div><div id="rf">Loading…</div>`;
- if(me.is_editor) $('#ra').onclick = () => {
+ app.innerHTML = `<h2 class="hd gilt ph">Riley Recipes</h2>${EDM()?'<div class="bar"><button class="btn" id="ra">Add a recipe card</button></div>':''}<div id="tools"></div><div id="rf">Loading…</div>`;
+ if(EDM()) $('#ra').onclick = () => {
   $('#tools').innerHTML = `<form class="panel" id="rpf"><label for="rn">Recipe name (optional, used for screen readers)</label><input id="rn" maxlength="120"><label for="rp">Recipe card PDF</label><input id="rp" type="file" accept="application/pdf" required><p class="err" id="re" role="alert"></p><button class="btn">Upload</button> <button type="button" class="btn ghost" id="rc">Cancel</button></form>`;
   $('#rc').onclick = () => $('#tools').innerHTML = '';
   $('#rpf').onsubmit = async e => {
@@ -781,9 +794,9 @@ async function recipesView(){
  $('#rf').innerHTML = data.length ? '' : '<p style="text-align:center">No recipe cards yet. Something delicious is coming!</p>';
  data.forEach(r => {
   const el = document.createElement('article'); el.className = 'issue';
-  el.innerHTML = `<button class="sheet" aria-label="Open recipe card full size"><img loading="lazy" src="${pub(r.img_path)}" alt="${esc(r.name||'Recipe card')}"></button>${me.is_editor?'<div class="bar" style="margin-top:10px"><button class="btn ghost rd">Delete this card</button></div>':''}`;
+  el.innerHTML = `<button class="sheet" aria-label="Open recipe card full size"><img loading="lazy" src="${pub(r.img_path)}" alt="${esc(r.name||'Recipe card')}"></button>${EDM()?'<div class="bar" style="margin-top:10px"><button class="btn ghost rd">Delete this card</button></div>':''}`;
   el.querySelector('.sheet').onclick = () => { $('#lbimg').src = pub(r.img_path); $('#lbpdf').href = pub(r.pdf_path); $('#lb').classList.add('on'); };
-  if(me.is_editor) el.querySelector('.rd').onclick = async () => { if(confirm('Delete this recipe card?')){ await sb.from('recipes').delete().eq('id',r.id); recipesView(); } };
+  if(EDM()) el.querySelector('.rd').onclick = async () => { if(confirm('Delete this recipe card?')){ await sb.from('recipes').delete().eq('id',r.id); recipesView(); } };
   $('#rf').append(el);
  });
 }
@@ -829,16 +842,23 @@ function linkify(t){   // t is already HTML-escaped; turns http(s):// and www. a
   return `<a href="${url.startsWith('www.') ? 'https://' + url : url}" target="_blank" rel="noopener noreferrer">${url}</a>${tail}`;
  });
 }
+function edSwitch(){   // editors only: one quiet switch for all the editing buttons
+ if(!me?.is_editor) return;
+ const w = document.createElement('div'); w.className = 'edsw';
+ w.innerHTML = `<label><input type="checkbox" role="switch" ${EDM() ? 'checked' : ''}><span class="knob"></span><span>Editor controls</span></label><small>${EDM() ? 'On: delete, members, email draft, theme and who-read-what are showing.' : 'Off: you see the Rag just as readers do.'}</small>`;
+ w.querySelector('input').onchange = e => { localStorage.setItem('rr_edmode', e.target.checked ? '1' : '0'); document.documentElement.classList.toggle('edm', EDM()); charterView(); };
+ $('#ex').append(w);
+}
 async function charterView(){
  app.innerHTML = `<h2 class="hd gilt ph">Charter</h2><div id="cb">Loading…</div><div id="ex"></div>`;
  const {data, error} = await sb.from('site_pages').select('body').eq('key','charter').maybeSingle();
  if(error) return $('#cb').textContent = error.message;
  let body = data?.body || '';
  const show = () => {
-  $('#cb').innerHTML = `<p class="charter">${body ? linkify(esc(body)) : '<i>Nothing here yet.</i>'}</p>${me.is_editor?'<div class="bar"><button class="btn" id="ce">Edit</button></div>':''}`;
-  if(me.is_editor) $('#ce').onclick = edit;
+  $('#cb').innerHTML = `<p class="charter">${body ? linkify(esc(body)) : '<i>Nothing here yet.</i>'}</p>${EDM()?'<div class="bar"><button class="btn" id="ce">Edit</button></div>':''}`;
+  if(EDM()) $('#ce').onclick = edit;
  };
- $('#ex').innerHTML = aboutExtras(); phonePanel();
+ $('#ex').innerHTML = aboutExtras(); phonePanel(); edSwitch();
  const edit = () => {
   $('#cb').innerHTML = `<form class="panel" id="cf"><label class="sr" for="ct">Charter text</label><textarea id="ct" rows="10" maxlength="5000"></textarea><p class="err" id="cr" role="alert"></p><button class="btn">Save</button> <button type="button" class="btn ghost" id="cc">Cancel</button></form>`;
   $('#ct').value = body; $('#cc').onclick = show;
